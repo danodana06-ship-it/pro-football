@@ -21,4 +21,4 @@ python3 -m http.server 8000
 
 ## Publish
 
-The GitHub Actions workflow in `.github/workflows/pages.yml` publishes the static site to GitHub Pages whenever a commit is pushed to `main`.
+To publish on GitHub Pages, open **Settings → Pages** and set the build source to **GitHub Actions**. The workflow in `.github/workflows/pages.yml` then publishes the static site whenever a commit is pushed to `main`.
