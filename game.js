@@ -63,11 +63,24 @@
       }
     }
   }
+  if (state) {
+    state.version = 2;
+    state.year ||= 2026;
+    state.season ||= 1;
+    state.week = clamp(Number(state.week) || 1, 1, 30);
+    state.teams ||= {};
+    state.results ||= [];
+    state.europeResults ||= [];
+    state.cupTables ||= {};
+    state.cupEntrants ||= seasonCupEntrants();
+    state.offers = (state.offers || []).map((offer) => ({ rounds: 1, expiresAt: state.week + 3, ...offer }));
+    state.lastOfferMatchday ||= 0;
+  }
 
   function loadState() {
     try {
       const saved = JSON.parse(localStorage.getItem("pro-football-save"));
-      return saved && saved.version === 1 ? saved : null;
+      return saved && [1, 2].includes(saved.version) ? saved : null;
     } catch (error) {
       console.warn("Could not read the saved career.", error);
       return null;
@@ -179,12 +192,12 @@
     const playerMode = state.mode === "player";
     const player = playerMode ? currentPlayer() : null;
     const team = teamState(club.id);
-    const stats = player ? `<span class="tag">${POSITION_NAMES[player.position]}</span><span class="tag">Age ${player.age}</span>` : `<span class="tag">${esc(club.league)}</span><span class="tag">Season 1 · Week ${state.week}</span>`;
+    const stats = player ? `<span class="tag">${POSITION_NAMES[player.position]}</span><span class="tag">Age ${player.age}</span>` : `<span class="tag">${esc(club.league)}</span><span class="tag">Matchday ${state.week} / 30</span>`;
     app.innerHTML = `
       <div class="shell">
         <header class="topbar">
           <a class="brand" href="#" data-action="go-overview" aria-label="PRO FOOTBALL overview"><span class="brand-mark">P</span><span class="brand-name">PRO <span>FOOTBALL</span></span></a>
-          <div class="top-meta">${playerMode ? "PLAYER CAREER" : "MANAGER CAREER"} <span style="color:var(--lime)">·</span> SEASON 1 / WEEK ${state.week}</div>
+          <div class="top-meta">${playerMode ? "PLAYER CAREER" : "MANAGER CAREER"} <span style="color:var(--lime)">·</span> YEAR ${state.year} / SEASON ${state.season} / MATCHDAY ${state.week} OF 30</div>
         </header>
         <div class="page-head">
           <div><div class="eyebrow">${playerMode ? "Your journey" : "The gaffer’s office"}</div><h1 class="heading">${playerMode ? esc(player?.name || "Your player") : pageTitle(page)}</h1><p class="subheading">${playerMode ? `Making a name at ${esc(club.name)}. Your next performance could change everything.` : `The season is moving. Keep the squad sharp and ${esc(club.name)} climbing.`}</p></div>
@@ -203,7 +216,7 @@
             </nav>
             <div class="side-bottom"><button class="btn ghost small" data-action="new-career">↶ New career</button></div>
           </aside>
-          <main class="main-content">${page === "overview" ? renderOverview(club, team, player) : page === "squad" ? renderSquad(club, player) : page === "league" ? renderLeague(club) : page === "europe" ? renderEurope(club) : renderClubOffice(club)}</main>
+          <main class="main-content">${state.newSeasonNotice ? `<div class="notice" style="margin-bottom:14px"><strong>Welcome to ${state.newSeasonNotice.year} · Season ${state.newSeasonNotice.season}</strong><br>New season started after 30 matches. Last year you finished ${ordinal(state.newSeasonNotice.position)} in ${esc(state.newSeasonNotice.league)} with ${state.newSeasonNotice.points} points${state.newSeasonNotice.champion ? " and won the league title" : ""}. Player career totals carry over.</div>` : ""}${page === "overview" ? renderOverview(club, team, player) : page === "squad" ? renderSquad(club, player) : page === "league" ? renderLeague(club) : page === "europe" ? renderEurope(club) : renderClubOffice(club)}</main>
         </div>
         <div class="footer">PRO FOOTBALL · An original career game · Progress is saved on this device</div>
       </div>
@@ -233,7 +246,7 @@
         ${statCard("League position", `#${positionInLeague(club.id)}`, `${team.points} points`)}
         ${statCard("Matches played", Math.round(played), "In your league")}
         ${statCard("Club morale", `${team.morale}%`, team.morale > 75 ? "The dressing room is happy" : "A good result lifts the mood")}
-        ${statCard("Season week", state.week, isEuropeWeek ? "European matchweek" : "League matchweek")}
+        ${statCard("Matchday", `${state.week} / 30`, isEuropeWeek ? "European matchweek" : "League matchweek")}
       </div>
       <div class="dashboard-grid">
         <section class="card card-pad">
@@ -251,7 +264,7 @@
             </div>
             <button class="btn" style="width:100%" data-action="advance">Prepare for match <span>→</span></button>
           </section>
-          <section class="card card-pad"><h2 class="card-title">Latest results <span class="tag">Week ${state.week}</span></h2>${weeklyResults}</section>
+          <section class="card card-pad"><h2 class="card-title">Latest results <span class="tag">Matchday ${state.week}</span></h2>${weeklyResults}</section>
         </div>
       </div>
       <div class="dashboard-grid" style="margin-top:14px">
@@ -266,7 +279,7 @@
     const offers = state.offers || [];
     const offerMarkup = offers.length ? offers.map((offer, index) => {
       const target = clubById(offer.clubId);
-      return `<div class="offer-card"><div><div class="offer-title">${esc(target.name)} wants you</div><div class="small-text muted">${esc(target.league)} · ${offer.years}-year contract</div></div><div style="text-align:right"><div class="offer-wage">${currency(offer.wage)}</div><button class="btn small" data-action="consider-offer" data-index="${index}" style="margin-top:8px">Review offer</button></div></div>`;
+      return `<div class="offer-card"><div><div class="offer-title">${esc(target.name)} · bid round ${offer.rounds}</div><div class="small-text muted">${esc(target.league)} · ${offer.years}-year contract</div></div><div style="text-align:right"><div class="offer-wage">${currency(offer.wage)}</div><button class="btn small" data-action="consider-offer" data-index="${index}" style="margin-top:8px">Review bid</button></div></div>`;
     }).join("") : `<div class="notice"><strong>The scouts are watching.</strong><br>Put in a good performance and other clubs may come calling with a contract offer.</div>`;
     return `
       <section class="card player-hero" style="--club-color:${club.color}">
@@ -274,8 +287,8 @@
         <div class="player-metrics"><div class="metric"><strong>${appearances}</strong><span>Appearances</span></div><div class="metric"><strong>${player.goals}</strong><span>Goals</span></div><div class="metric"><strong>${player.assists}</strong><span>Assists</span></div><div class="metric"><strong>${form}</strong><span>Form</span></div><div class="metric"><strong>${currency(player.wage)}</strong><span>Weekly wage</span></div></div>
       </section>
       <div class="dashboard-grid" style="margin-top:14px">
-        <section class="card card-pad"><h2 class="card-title">Your season <span class="tag green">Week ${state.week}</span></h2><p class="muted">Show the manager what you can do. Match ratings, goals and assists build your reputation and unlock better contracts.</p>${playerSkill("Finishing", player.rating + (player.position === "ST" ? 5 : -1))}${playerSkill("Passing", player.rating + (["CM", "DM"].includes(player.position) ? 4 : 0))}${playerSkill("Pace", player.rating + (["RW", "LW"].includes(player.position) ? 6 : 1))}${playerSkill("Defending", player.rating + (["CB", "LB", "RB", "DM"].includes(player.position) ? 5 : -8))}<button class="btn" style="margin-top:13px" data-action="advance">Play next match <span>→</span></button></section>
-        <section class="card card-pad"><h2 class="card-title">Contract offers <span class="tag gold">${offers.length} new</span></h2>${offerMarkup}</section>
+        <section class="card card-pad"><h2 class="card-title">Your season <span class="tag green">Matchday ${state.week} / 30</span></h2><p class="muted">Show the manager what you can do. Match ratings, goals and assists build your reputation and unlock better contracts.</p>${playerSkill("Finishing", player.rating + (player.position === "ST" ? 5 : -1))}${playerSkill("Passing", player.rating + (["CM", "DM"].includes(player.position) ? 4 : 0))}${playerSkill("Pace", player.rating + (["RW", "LW"].includes(player.position) ? 6 : 1))}${playerSkill("Defending", player.rating + (["CB", "LB", "RB", "DM"].includes(player.position) ? 5 : -8))}<button class="btn" style="margin-top:13px" data-action="advance">Play next match <span>→</span></button></section>
+        <section class="card card-pad"><h2 class="card-title">Bidding war <span class="tag gold">${offers.length} club${offers.length === 1 ? "" : "s"}</span></h2><p class="small-text muted">${offers.length > 1 ? "Clubs are competing for your signature. A strong match can push their weekly wage bids higher." : "After matchday 3, clubs can make competing contract bids for you."}</p>${offerMarkup}</section>
       </div>
       <div class="dashboard-grid" style="margin-top:14px">
         <section class="card card-pad"><h2 class="card-title">Your club · ${esc(club.league)}</h2>${renderTable(club.league, club.id, true)}</section>
@@ -328,9 +341,9 @@
   }
 
   function renderLeague(club) {
-    return `<div class="stats-row">${statCard("League", esc(club.league), "Four original clubs")}${statCard("Position", `#${positionInLeague(club.id)}`, "After matches played")}${statCard("Points", teamState(club.id).points, "Three for a win")}${statCard("Matchweek", state.week, "Play to update table")}</div>
+    return `<div class="stats-row">${statCard("League", esc(club.league), "Four original clubs")}${statCard("Position", `#${positionInLeague(club.id)}`, "After matches played")}${statCard("Points", teamState(club.id).points, "Three for a win")}${statCard("Matchday", `${state.week} / 30`, "Yearly league season")}</div>
       <section class="card card-pad"><h2 class="card-title">${esc(club.league)} <span class="tag green">Official table</span></h2>${renderTable(club.league, club.id)}</section>
-      <div class="dashboard-grid" style="margin-top:14px"><section class="card card-pad"><h2 class="card-title">League rules</h2><p class="muted">Each club plays every other team home and away. A win is worth 3 points and a draw is worth 1. Goal difference is the first tie-breaker.</p><div class="notice"><strong>Season format</strong><br>6 league matchweeks · 4 clubs · 1 champion</div></section><section class="card card-pad"><h2 class="card-title">All leagues</h2>${["Premier Division", "Iberian League", "Continental League", "Ligue Nationale"].map((name) => `<div class="fixture"><span>${esc(name)}</span><span class="tag">${clubs.filter((c) => c.league === name).length} clubs</span></div>`).join("")}</section></div>`;
+      <div class="dashboard-grid" style="margin-top:14px"><section class="card card-pad"><h2 class="card-title">League rules</h2><p class="muted">Every club plays 30 league fixtures per year. A win is worth 3 points and a draw is worth 1. Goal difference is the first tie-breaker.</p><div class="notice"><strong>Season format</strong><br>30 matchdays · 4 clubs per league · 1 champion</div></section><section class="card card-pad"><h2 class="card-title">All leagues</h2>${["Premier Division", "Iberian League", "Continental League", "Ligue Nationale"].map((name) => `<div class="fixture"><span>${esc(name)}</span><span class="tag">${clubs.filter((c) => c.league === name).length} clubs</span></div>`).join("")}</section></div>`;
   }
 
   function cupTeams(cup) {
@@ -376,7 +389,13 @@
 
   function renderOfferModal(offer) {
     const target = clubById(offer.clubId);
-    return `<div class="modal-backdrop"><div class="card modal" role="dialog" aria-modal="true" aria-labelledby="offer-heading"><div class="eyebrow">Contract on the table</div><h2 id="offer-heading">${esc(target.name)} want you</h2><p>${esc(target.league)} · ${offer.years}-year contract</p><div class="notice"><strong>${currency(offer.wage)}</strong><br>Current wage: ${currency(currentPlayer().wage)}. Accepting moves your player to the new club.</div><div class="modal-actions"><button class="btn ghost" data-action="decline-offer" data-index="${offer.index}">Stay at current club</button><button class="btn" data-action="accept-offer" data-index="${offer.index}">Accept offer</button></div></div></div>`;
+    return `<div class="modal-backdrop"><div class="card modal" role="dialog" aria-modal="true" aria-labelledby="offer-heading"><div class="eyebrow">${state.offers.length > 1 ? `Bidding war · ${state.offers.length} clubs` : "Contract on the table"}</div><h2 id="offer-heading">${esc(target.name)} want you</h2><p>${esc(target.league)} · ${offer.years}-year contract · bid round ${offer.rounds}</p><div class="notice"><strong>${currency(offer.wage)}</strong><br>Current wage: ${currency(currentPlayer().wage)}. Other clubs may raise their bids as you play.</div><div class="modal-actions"><button class="btn ghost" data-action="decline-offer" data-index="${offer.index}">Pass on bid</button><button class="btn secondary" data-action="close-offer">Keep negotiating</button><button class="btn" data-action="accept-offer" data-index="${offer.index}">Accept offer</button></div></div></div>`;
+  }
+
+  function ordinal(value) {
+    const mod100 = value % 100;
+    if (mod100 >= 11 && mod100 <= 13) return `${value}th`;
+    return `${value}${({ 1: "st", 2: "nd", 3: "rd" })[value % 10] || "th"}`;
   }
 
   function positionInLeague(clubId) {
@@ -397,10 +416,12 @@
     const club = clubById(selectedClubId);
     const mainPlayer = roster(club.id).find((player) => player.id === selectedPlayerId) || roster(club.id).find((player) => player.position === "ST") || roster(club.id)[0];
     state = {
-      version: 1,
+      version: 2,
       mode: selectedMode,
       clubId: club.id,
       playerId: selectedMode === "player" ? mainPlayer.id : null,
+      year: 2026,
+      season: 1,
       week: 1,
       page: "overview",
       teams: {},
@@ -409,6 +430,7 @@
       cupTables: {},
       cupEntrants: seasonCupEntrants(),
       offers: [],
+      lastOfferMatchday: 0,
       pendingOffer: null,
       managerWage: club.managerWage
     };
@@ -537,27 +559,94 @@
 
   function createPlayerOffer() {
     const player = currentPlayer();
-    const eligible = clubs.filter((club) => club.id !== currentClub().id && !state.offers.some((offer) => offer.clubId === club.id));
-    const interested = eligible.filter((club) => club.level >= player.rating - 7);
-    if (!interested.length || Math.random() > clamp((player.form - 6.4) * .17, .08, .68)) return;
-    const target = interested[Math.floor(Math.random() * interested.length)];
-    const wage = Math.max(player.wage + 5, Math.round((player.wage * (1.08 + Math.random() * .42)) / 5) * 5);
-    state.offers.push({ clubId: target.id, wage, years: 2 });
+    const alreadyBidding = new Set(state.offers.map((offer) => offer.clubId));
+    const interested = clubs
+      .filter((club) => club.id !== currentClub().id && !alreadyBidding.has(club.id) && club.level >= player.rating - 14)
+      .sort(() => Math.random() - .5);
+    state.lastOfferMatchday = state.week;
+    const interestChance = clamp(.35 + (player.form - 6.5) * .2 + (player.rating - 70) * .005, .25, .85);
+    if (interested.length < 2 || Math.random() > interestChance) return false;
+    const count = Math.min(interested.length, 2 + Math.floor(Math.random() * 3));
+    for (const target of interested.slice(0, count)) {
+      const offerRate = 1.1 + (target.level - 70) * .005 + Math.random() * .1 + (player.form - 7) * .015;
+      const wage = Math.max(player.wage + 5, Math.round((player.wage * offerRate) / 5) * 5);
+      state.offers.push({ clubId: target.id, wage, years: 2, rounds: 1, expiresAt: state.week + 3 });
+    }
+    state.offers.sort((a, b) => b.wage - a.wage);
+    return true;
+  }
+
+  function progressPlayerBids(matchday) {
+    const active = state.offers.filter((offer) => matchday <= offer.expiresAt);
+    let changed = active.length !== state.offers.length;
+    state.offers = active;
+    if (state.offers.length) {
+      for (const offer of state.offers) {
+        if (offer.rounds < 6 && Math.random() < clamp(.38 + (currentPlayer().form - 6.5) * .08, .2, .75)) {
+          const bump = 5 * (1 + Math.floor(Math.random() * 2));
+          offer.wage = Math.min(500, offer.wage + bump);
+          offer.rounds++;
+          offer.expiresAt = matchday + 3;
+          changed = true;
+        }
+      }
+      state.offers.sort((a, b) => b.wage - a.wage);
+      return changed;
+    }
+    if (matchday - state.lastOfferMatchday >= 3) return createPlayerOffer();
+    return changed;
+  }
+
+  function finishSeason() {
+    const club = currentClub();
+    const table = teamState(club.id);
+    const position = positionInLeague(club.id);
+    const finalPositions = new Map(clubs.map((teamClub) => [teamClub.id, positionInLeague(teamClub.id)]));
+    state.newSeasonNotice = {
+      year: state.year + 1,
+      season: state.season + 1,
+      league: club.league,
+      position,
+      points: table.points,
+      champion: position === 1
+    };
+    state.season++;
+    state.year++;
+    state.week = 1;
+    state.lastOfferMatchday = 0;
+    state.europeResults = [];
+    state.cupTables = {};
+    state.cupEntrants = seasonCupEntrants();
+    for (const teamClub of clubs) {
+      const previous = teamState(teamClub.id);
+      const previousPosition = finalPositions.get(teamClub.id);
+      state.teams[teamClub.id] = {
+        played: 0, wins: 0, draws: 0, losses: 0, gf: 0, ga: 0, points: 0,
+        morale: clamp(previous.morale + (previousPosition <= 2 ? 5 : previousPosition === 4 ? -4 : 0), 50, 95)
+      };
+      for (const player of roster(teamClub.id)) {
+        player.age = Math.min(40, player.age + 1);
+        if (player.age <= 23) player.rating = Math.min(player.potential, player.rating + 1);
+        else if (player.age >= 33) player.rating = Math.max(60, player.rating - 1);
+        player.form = 6.8;
+      }
+    }
   }
 
   function advanceWeek() {
-    const result = simulateMatch();
     const previousWeek = state.week;
-    state.week++;
-    if (state.mode === "player") {
-      const player = currentPlayer();
-      if (player && player.appearances > 0 && (state.week % 2 === 0 || player.form > 8.1)) createPlayerOffer();
-    }
+    state.newSeasonNotice = null;
+    const result = simulateMatch();
+    const biddingChanged = state.mode === "player" ? progressPlayerBids(previousWeek) : false;
+    if (previousWeek === 30) finishSeason();
+    else state.week++;
     state.page = "overview";
     save();
     render();
-    showToast(`${result.club.name} ${result.goalsFor} – ${result.goalsAgainst} ${result.opponent.name} · Week ${previousWeek} complete`);
-    if (state.mode === "player" && state.offers.length) {
+    showToast(previousWeek === 30
+      ? `Season ${state.season} begins in ${state.year}! Your 30-match season is complete.`
+      : `${result.club.name} ${result.goalsFor} – ${result.goalsAgainst} ${result.opponent.name} · Matchday ${previousWeek} complete`);
+    if (state.mode === "player" && biddingChanged && state.offers.length) {
       const offer = state.offers[0];
       setTimeout(() => {
         if (!state.pendingOffer && state.offers.includes(offer)) {
@@ -617,7 +706,8 @@
       }
       showToast(`Contract accepted. Welcome to ${target.name}!`);
     } else showToast("You stayed with your current club.");
-    state.offers.splice(index, 1);
+    if (accept) state.offers = [];
+    else state.offers.splice(index, 1);
     state.pendingOffer = null;
     save();
     render();
@@ -649,6 +739,7 @@
     if (action === "consider-offer") reviewOffer(Number(button.dataset.index));
     if (action === "accept-offer") resolveOffer(Number(button.dataset.index), true);
     if (action === "decline-offer") resolveOffer(Number(button.dataset.index), false);
+    if (action === "close-offer") { state.pendingOffer = null; save(); render(); }
   });
   render();
 })();

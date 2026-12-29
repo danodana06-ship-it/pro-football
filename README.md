@@ -5,8 +5,9 @@ An original, browser-based football career game. Choose a club and take the mana
 ## Careers
 
 - **Manager career:** lead an 11-player starting squad, manage weekly player wages within the club payroll cap, and progress through the league and continental matchweeks.
-- **Player career:** follow a player's appearances, form, goals, assists and wage. Other clubs can make contract offers, which you can accept or decline.
+- **Player career:** follow a player's appearances, form, goals, assists and wage. Multiple clubs can bid at once, raise their weekly salary offers as you play, and compete for your signature.
 - **Competitions:** 16 original clubs across four leagues, plus the Champions Cup and Europa Cup.
+- **Season progression:** complete 30 matchdays to advance the calendar by a year. League and cup tables reset; career stats carry over and players age/develop.
 - **Save:** career data is stored in this browser on this device.
 
 All clubs, players and visual identities are fictional and created for this game.
